@@ -161,7 +161,8 @@ test('the palette opens centred, on top, focusable, out of the taskbar, and reme
 test('search, Enter: the item lands on the clipboard and a paste is recorded for the remembered window (nothing real is typed)', async () => {
   const page = await openPalette();
   await page.locator('input').fill('students');
-  await expect(page.locator('[role=option]').first()).toContainText('SELECT name FROM students');
+  // text rows show a derived title (textTitle), not the raw text: "SELECT · students"
+  await expect(page.locator('[role=option]').first()).toContainText('SELECT · students');
   const beforeTicks = (await ticks()).length;
   await page.locator('input').press('Enter');
 
