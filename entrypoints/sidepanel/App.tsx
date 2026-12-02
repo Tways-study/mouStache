@@ -4,7 +4,7 @@ import { DEFAULT_SETTINGS, type Settings, type StashItem } from '@/lib/types';
 import { GROUP_META } from '@/lib/tags';
 import { FILTER_GROUPS, countFilters, matchesFilter, sectionize, type FilterId } from '@/lib/panel/helpers';
 import {
-  captureVisibleTab, describeSave, fetchItems, loadSettings, patchItem, removeItem, resetBadge, saveImage, saveText,
+  captureVisibleTab, clearHistory, countStash, describeSave, fetchItems, loadSettings, patchItem, removeItem, resetBadge, saveImage, saveText,
   subscribeItems, subscribeSettings,
 } from '@/lib/panel/data';
 import { copyItem, fileToDataUrl } from '@/lib/panel/clipboard';
@@ -21,6 +21,7 @@ import { ItemList, type ItemListHandle } from '@/components/panel/ItemList';
 import { Onboarding, NoResults } from '@/components/panel/EmptyStates';
 import { DetailSheet } from '@/components/panel/DetailSheet';
 import { SettingsSheet } from '@/components/panel/SettingsSheet';
+import { DeleteAllSheet } from '@/components/panel/DeleteAllSheet';
 import { ShortcutsSheet } from '@/components/panel/ShortcutsSheet';
 import type { ChipDef } from '@/components/panel/FilterChips';
 import { Snackbar, useToasts } from '@/components/shared/Toast';
@@ -52,6 +53,8 @@ export default function App() {
   const [detailId, setDetailId] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [deleteAllOpen, setDeleteAllOpen] = useState(false);
+  const [stashCounts, setStashCounts] = useState({ total: 0, pinned: 0 });
   const [pending, setPending] = useState<Set<string>>(new Set());
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [fresh, setFresh] = useState<Set<string>>(new Set());
@@ -290,6 +293,32 @@ export default function App() {
     [refetch, show],
   );
 
+  // "Delete all" always acts on the whole stash, so count it fresh (the list may be filtered by a search)
+  const openDeleteAll = useCallback(async () => {
+    setStashCounts(await countStash());
+    setDeleteAllOpen(true);
+  }, []);
+
+  const onDeleteAll = useCallback(
+    async (keepPinned: boolean) => {
+      // a delete still inside its undo window must not outlive (or race) the wipe
+      deleteTimers.current.forEach((t) => clearTimeout(t));
+      deleteTimers.current.clear();
+      try {
+        await clearHistory(keepPinned);
+      } catch {
+        show('Couldn’t delete everything', { tone: 'error' });
+        return;
+      }
+      setPending(new Set());
+      setDeleteAllOpen(false);
+      await refetch();
+      show(keepPinned ? 'History cleared · pinned items kept' : 'Everything deleted');
+      setAnnounce(keepPinned ? 'History cleared. Pinned items kept.' : 'Everything deleted.');
+    },
+    [refetch, show],
+  );
+
   const onTags = useCallback(async (item: StashItem, tags: string[]) => {
     setItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, tags } : i)));
     await patchItem(item.id, { tags });
@@ -421,11 +450,12 @@ export default function App() {
   }, [saveFiles, saveTextValue]);
 
   // ───────── keyboard ─────────
-  const sheetOpen = settingsOpen || shortcutsOpen || detailId !== null;
+  const sheetOpen = settingsOpen || shortcutsOpen || deleteAllOpen || detailId !== null;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (shortcutsOpen) return setShortcutsOpen(false);
+        if (deleteAllOpen) return setDeleteAllOpen(false);
         if (settingsOpen) return setSettingsOpen(false);
         if (detailId) return setDetailId(null);
         if (query) return setQuery('');
@@ -471,7 +501,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [shortcutsOpen, settingsOpen, detailId, query, sheetOpen]);
+  }, [shortcutsOpen, settingsOpen, deleteAllOpen, detailId, query, sheetOpen]);
 
   // keep background inert while a sheet is open
   useEffect(() => {
@@ -523,6 +553,7 @@ export default function App() {
             onScreenshot={() => void screenshot()}
             onPasteClipboard={() => void pasteFromClipboard()}
             onSettings={() => setSettingsOpen(true)}
+            onDeleteAll={() => void openDeleteAll()}
             onFocusList={focusFirst}
             recent={recent}
             onCommitRecent={commitRecent}
@@ -587,6 +618,13 @@ export default function App() {
       />
       <SettingsSheet open={settingsOpen} onClose={() => setSettingsOpen(false)} settings={settings} onToast={(t, tone) => show(t, { tone })} />
       <ShortcutsSheet open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      <DeleteAllSheet
+        open={deleteAllOpen}
+        onClose={() => setDeleteAllOpen(false)}
+        total={stashCounts.total}
+        pinned={stashCounts.pinned}
+        onConfirm={(keepPinned) => void onDeleteAll(keepPinned)}
+      />
 
       {dragging && (
         <div className="pointer-events-none absolute inset-2 z-50 grid place-items-center rounded-2xl drop-ring vibrancy">

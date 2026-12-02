@@ -386,6 +386,45 @@ test('desktop bridge: when paired, a page copy is forwarded to 127.0.0.1 after a
   }
 });
 
+test('delete all: needs the typed word, keeps pinned by default, can include pinned', async ({ ctx, sw, extId }) => {
+  const panel = await openPanel(ctx, extId);
+  const row = card(panel, PING);
+  await row.hover();
+  await row.getByRole('button', { name: 'Pin' }).first().click();
+  await expect.poll(async () => (await dbItems(sw)).find((i) => i.text === PING)?.pinned).toBe(true);
+  const before = (await dbItems(sw)).length;
+  expect(before).toBeGreaterThan(1);
+
+  const confirm = panel.getByRole('button', { name: /^Delete \d+ items?$/ });
+  const word = panel.getByRole('textbox', { name: 'Type DELETE to confirm' });
+
+  // cancelling, or a wrong word, deletes nothing
+  await panel.getByRole('button', { name: 'Delete all', exact: true }).click();
+  await expect(confirm).toBeDisabled();
+  await word.fill('delete');
+  await expect(confirm).toBeDisabled();
+  await panel.getByRole('button', { name: 'Cancel' }).click();
+  expect((await dbItems(sw)).length).toBe(before);
+
+  // exact word, pinned kept
+  await panel.getByRole('button', { name: 'Delete all', exact: true }).click();
+  await expect(word).toHaveValue('');
+  await word.fill('DELETE');
+  await confirm.click();
+  await expect.poll(async () => (await dbItems(sw)).length).toBe(1);
+  expect(hasText(await dbItems(sw), PING)).toBe(true);
+  await expect(card(panel, PING)).toBeVisible();
+
+  // include pinned -> empty
+  await panel.getByRole('button', { name: 'Delete all', exact: true }).click();
+  await panel.getByRole('checkbox', { name: /Also delete pinned/ }).check();
+  await word.fill('DELETE');
+  await confirm.click();
+  await expect.poll(async () => (await dbItems(sw)).length).toBe(0);
+  await expect(panel.getByRole('button', { name: 'Delete all', exact: true })).toHaveCount(0);
+  await panel.close();
+});
+
 test('no uncaught errors were thrown anywhere during the run', async ({ errors }) => {
   expect(errors, errors.join('\n')).toEqual([]);
 });

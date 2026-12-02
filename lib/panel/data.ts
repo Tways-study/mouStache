@@ -1,5 +1,5 @@
 import {
-  clearAll, countItems, countOlderThan, dataUrlToBlob, deleteItem, deleteOlderThan, exportAll, importAll, listItems,
+  clearAll, countItems, countOlderThan, dataUrlToBlob, db, deleteItem, deleteOlderThan, exportAll, importAll, listItems,
   updateItem, type StashExport,
 } from '@/lib/db';
 import { getSettings, onSettingsChanged, setSettings } from '@/lib/settings';
@@ -156,6 +156,16 @@ export async function getStorageInfo(): Promise<{ count: number; bytes?: number 
     /* not available */
   }
   return { count, bytes };
+}
+
+/** Everything stored (not just what the current search shows) — what "Delete all" would remove. */
+export async function countStash(): Promise<{ total: number; pinned: number }> {
+  if (isDemo) {
+    const all = await ensureDemo();
+    return { total: all.length, pinned: all.filter((i) => i.pinned).length };
+  }
+  const [total, pinned] = await Promise.all([countItems(), db.items.filter((i) => !!i.pinned).count()]);
+  return { total, pinned };
 }
 
 /** Unpinned images older than 30 days. */

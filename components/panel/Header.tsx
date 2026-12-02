@@ -16,6 +16,7 @@ interface Props {
   onScreenshot: () => void;
   onPasteClipboard: () => void;
   onSettings: () => void;
+  onDeleteAll: () => void;
   onFocusList: () => void;
   recent: string[];
   onCommitRecent: (q: string) => void;
@@ -24,7 +25,7 @@ interface Props {
 }
 
 export function Header({
-  query, onQuery, searchRef, total, chips, filter, onFilter, onScreenshot, onPasteClipboard, onSettings, onFocusList, recent, onCommitRecent, onClearRecent, scrolled,
+  query, onQuery, searchRef, total, chips, filter, onFilter, onScreenshot, onPasteClipboard, onSettings, onDeleteAll, onFocusList, recent, onCommitRecent, onClearRecent, scrolled,
 }: Props) {
   const [menu, setMenu] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
@@ -133,6 +134,11 @@ export function Header({
             </div>
           )}
         </div>
+        {total > 0 && (
+          <button type="button" className="icon-btn" aria-label="Delete all" onClick={onDeleteAll}>
+            <Icon name="trash" size={17} />
+          </button>
+        )}
         <button type="button" className="icon-btn" aria-label="Settings" onClick={onSettings}>
           <Icon name="gear" size={17} />
         </button>
